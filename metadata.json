@@ -1,0 +1,6 @@
+{
+  "name": "草原大王 · Prairie King",
+  "description": "一款受星露谷物语「草原大王」启发的 2D 像素跑酷打怪射击游戏，支持八方向射击、闪避冲刺、道具掉落、旅商升级与西部首领战。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
