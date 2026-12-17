@@ -6,6 +6,8 @@ export type GamePhase =
   | 'VICTORY'
   | 'GAME_OVER';
 
+export type DifficultyId = 'casual' | 'normal' | 'hardcore';
+
 export type BiomeId = 'prairie' | 'badlands' | 'graveyard' | 'boss';
 
 export type TileType =
@@ -211,6 +213,7 @@ export interface ActiveBuffSnapshot {
 
 export interface HudSnapshot {
   phase: GamePhase;
+  difficulty: DifficultyId;
   score: number;
   highScore: number;
   bestStageCode: string;

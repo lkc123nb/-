@@ -1,32 +1,44 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Volume2, VolumeX } from 'lucide-react';
+import titleArtUrl from '../assets/images/prairie_king_title_art_1797510641425.jpg';
+import { DifficultyId } from '../game/types';
 import { PrairieKingTitleLockup } from './Icons';
 
 interface TitleScreenProps {
   highScore: number;
   bestStageCode: string;
+  difficulty: DifficultyId;
   muted: boolean;
+  onSelectDifficulty: (d: DifficultyId) => void;
   onStart: () => void;
+  onOpenGuide: () => void;
   onToggleMute: () => void;
 }
 
-const TITLE_ART_URL = '/src/assets/images/prairie_king_title_art_1797510641425.jpg';
+const DIFFICULTIES: { id: DifficultyId; label: string; hint: string }[] = [
+  { id: 'casual', label: '解压休闲', hint: '5红心 · 高掉率' },
+  { id: 'normal', label: '标准冒险', hint: '3红心 · 经典平衡' },
+  { id: 'hardcore', label: '荒野硬核', hint: '2红心 · 1.5×得分' },
+];
 
 export function TitleScreen({
   highScore,
   bestStageCode,
+  difficulty,
   muted,
+  onSelectDifficulty,
   onStart,
+  onOpenGuide,
   onToggleMute,
 }: TitleScreenProps) {
   const [imgError, setImgError] = useState(false);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#1b1116] flex flex-col justify-between">
-      {/* Illustrated 16:9 Pixel-Art Key Art Backdrop */}
+      {/* Illustrated 16:9 Pixel-Art Key Art Backdrop (ES module import for portable GitHub Pages builds) */}
       {!imgError ? (
         <img
-          src={TITLE_ART_URL}
+          src={titleArtUrl}
           alt="夕阳下的西部荒野与草原游侠"
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
@@ -44,32 +56,45 @@ export function TitleScreen({
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'linear-gradient(180deg, rgba(16,10,20,0.68) 0%, rgba(16,10,20,0.22) 38%, rgba(18,11,8,0.12) 62%, rgba(16,10,6,0.82) 100%)',
+            'linear-gradient(180deg, rgba(16,10,20,0.68) 0%, rgba(16,10,20,0.22) 38%, rgba(18,11,8,0.14) 60%, rgba(16,10,6,0.86) 100%)',
         }}
         aria-hidden="true"
       />
 
-      {/* Top right quiet audio affordance */}
-      <div className="relative z-10 flex items-center justify-end px-6 pt-5">
+      {/* Top right quiet affordances: Field Guide & Audio */}
+      <div className="relative z-10 flex items-center justify-end gap-2.5 px-6 pt-5">
+        <button
+          type="button"
+          onClick={onOpenGuide}
+          className="h-10 px-3.5 inline-flex items-center gap-2 rounded-lg bg-[#1d130e]/82 hover:bg-[#2b1c14] border border-[#b58747]/45 text-[#f5e7cb] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
+        >
+          <BookOpen className="w-4 h-4 text-[#f5c542]" />
+          <span>荒野图鉴</span>
+        </button>
+
         <button
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? '开启音效' : '关闭音效'}
-          className="h-10 px-3.5 inline-flex items-center gap-2 rounded-lg bg-[#1d130e]/80 hover:bg-[#2b1c14] border border-[#b58747]/40 text-[#f5e7cb] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
+          className="h-10 px-3.5 inline-flex items-center gap-2 rounded-lg bg-[#1d130e]/82 hover:bg-[#2b1c14] border border-[#b58747]/45 text-[#f5e7cb] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
         >
-          {muted ? <VolumeX className="w-4 h-4 text-[#d4a36a]" /> : <Volume2 className="w-4 h-4 text-[#f5c542]" />}
+          {muted ? (
+            <VolumeX className="w-4 h-4 text-[#d4a36a]" />
+          ) : (
+            <Volume2 className="w-4 h-4 text-[#f5c542]" />
+          )}
           <span>{muted ? '静音' : '音效开'}</span>
         </button>
       </div>
 
       {/* Upper 40% Calm Twilight Sky: Title Lockup */}
-      <div className="relative z-10 flex flex-col items-center justify-start pt-2 md:pt-4 px-4">
+      <div className="relative z-10 flex flex-col items-center justify-start pt-1 md:pt-3 px-4">
         <div className="animate-subtle-float">
           <PrairieKingTitleLockup />
         </div>
 
-        {/* Quiet unboxed high-score metadata line (zero pills) */}
-        <div className="mt-3 flex items-center gap-3 text-xs sm:text-sm text-[#f3dfb9]/90 font-medium tracking-wide drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+        {/* Quiet unboxed high-score metadata line */}
+        <div className="mt-2.5 flex items-center gap-3 text-xs sm:text-sm text-[#f3dfb9]/92 font-medium tracking-wide drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
           <span className="font-mono-num">最高分 {highScore.toLocaleString()}</span>
           <span aria-hidden="true" className="text-[#d4a359]">·</span>
           <span className="font-mono-num">最远关卡 {bestStageCode}</span>
@@ -78,8 +103,36 @@ export function TitleScreen({
         </div>
       </div>
 
-      {/* Lower Action Zone: Single Dominant Start CTA + Flat Control Hint */}
-      <div className="relative z-10 flex flex-col items-center pb-7 sm:pb-9 px-4 gap-4">
+      {/* Lower Action Zone: Segmented Difficulty Selector + Primary Start CTA + Flat Control Hint */}
+      <div className="relative z-10 flex flex-col items-center pb-6 sm:pb-8 px-4 gap-3.5">
+        {/* Interactive difficulty segmented control */}
+        <div
+          role="radiogroup"
+          aria-label="选择游戏难度"
+          className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#1a110c]/88 border border-[#8f6638]/55"
+        >
+          {DIFFICULTIES.map((item) => {
+            const active = difficulty === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => onSelectDifficulty(item.id)}
+                className={`px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  active
+                    ? 'bg-[#e3a33a] text-[#1a0f08]'
+                    : 'text-[#e8d5b5] hover:text-white hover:bg-[#2c1d14]'
+                }`}
+                title={item.hint}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           onClick={onStart}

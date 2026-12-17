@@ -1,5 +1,5 @@
 import React from 'react';
-import { Music, Pause, Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, Minimize2, Music, Pause, Volume2, VolumeX } from 'lucide-react';
 import { POWERUP_LABELS } from '../game/engine';
 import { HudSnapshot } from '../game/types';
 import { CoinIcon, HeartIcon, PowerUpSvg, UpgradeSvg } from './Icons';
@@ -8,16 +8,20 @@ export function GameTopBar({
   hud,
   muted,
   bgmEnabled,
+  isFullscreen,
   onPause,
   onToggleMute,
   onToggleBgm,
+  onToggleFullscreen,
 }: {
   hud: HudSnapshot;
   muted: boolean;
   bgmEnabled: boolean;
+  isFullscreen: boolean;
   onPause: () => void;
   onToggleMute: () => void;
   onToggleBgm: () => void;
+  onToggleFullscreen: () => void;
 }) {
   return (
     <header className="w-full max-w-[920px] mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
@@ -92,6 +96,20 @@ export function GameTopBar({
               <VolumeX className="w-4 h-4 text-[#b38b67]" />
             ) : (
               <Volume2 className="w-4 h-4 text-[#f5c542]" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            title={isFullscreen ? '退出全屏' : '全屏游玩'}
+            aria-label={isFullscreen ? '退出全屏' : '全屏游玩'}
+            className="hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-md bg-[#2e1e15] hover:bg-[#3d281c] border border-[#785336] text-[#f5e6ca] transition-colors cursor-pointer"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-4 h-4 text-[#f5c542]" />
+            ) : (
+              <Maximize2 className="w-4 h-4 text-[#f5e6ca]" />
             )}
           </button>
 

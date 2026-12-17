@@ -6,6 +6,7 @@ interface GameModalsProps {
   onResume: () => void;
   onRestart: () => void;
   onContinueEndless: () => void;
+  onOpenGuide: () => void;
   onReturnTitle: () => void;
 }
 
@@ -14,6 +15,7 @@ export function GameModals({
   onResume,
   onRestart,
   onContinueEndless,
+  onOpenGuide,
   onReturnTitle,
 }: GameModalsProps) {
   if (
@@ -55,13 +57,20 @@ export function GameModals({
               WASD 移动 · 方向键或鼠标左键射击 · Space 冲刺闪避 · E 或右键使用储备道具
             </div>
 
-            <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
+            <div className="mt-6 flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={onResume}
                 className="flex-1 h-11 px-4 rounded-lg bg-[#d98c2b] hover:bg-[#eb9d38] text-[#1a0f08] font-bold text-sm cursor-pointer whitespace-nowrap"
               >
                 继续战斗
+              </button>
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                className="h-11 px-4 rounded-lg bg-[#382519] hover:bg-[#4a3222] border border-[#755135] text-[#ffebb8] font-semibold text-sm cursor-pointer whitespace-nowrap"
+              >
+                查看图鉴
               </button>
               <button
                 type="button"

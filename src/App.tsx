@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { FieldGuideModal } from './components/FieldGuideModal';
 import { ArenaOverlays, GameSideRail, GameTopBar } from './components/GameHud';
 import { GameModals } from './components/GameModals';
 import { PowerUpSvg } from './components/Icons';
@@ -9,12 +10,13 @@ import {
   POWERUP_LABELS,
   PrairieKingEngine,
 } from './game/engine';
-import { HudSnapshot } from './game/types';
+import { DifficultyId, HudSnapshot } from './game/types';
 
 const INITIAL_SAVE = loadHighScoreData();
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'TITLE_MENU',
+  difficulty: 'normal',
   score: 0,
   highScore: INITIAL_SAVE.highScore,
   bestStageCode: INITIAL_SAVE.bestStageCode,
@@ -47,9 +49,12 @@ export default function App() {
   const engineRef = useRef<PrairieKingEngine | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
+  const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
+  const [guideOpen, setGuideOpen] = useState(false);
   const [muted, setMuted] = useState(INITIAL_SAVE.muted);
   const [bgmEnabled, setBgmEnabled] = useState(INITIAL_SAVE.bgmEnabled);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Detect coarse pointer for optional mobile touch controls
   useEffect(() => {
@@ -58,6 +63,15 @@ export default function App() {
     const listener = (e: MediaQueryListEvent) => setIsTouchDevice(e.matches);
     mq.addEventListener('change', listener);
     return () => mq.removeEventListener('change', listener);
+  }, []);
+
+  // Track Fullscreen API state cleanly
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
   // Mount isolated 60fps Canvas Game Engine once
@@ -77,25 +91,35 @@ export default function App() {
     };
   }, []);
 
-  // Enter/Space shortcut on Title Screen & End Screens
+  // Enter/Space shortcut on Title Screen & End Screens (disabled while Field Guide is open)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (guideOpen) {
+        if (e.code === 'Escape') {
+          e.preventDefault();
+          setGuideOpen(false);
+        }
+        return;
+      }
       if (
         hud.phase === 'TITLE_MENU' &&
         (e.code === 'Enter' || e.code === 'Space')
       ) {
         e.preventDefault();
-        engineRef.current?.startNewGame();
+        engineRef.current?.startNewGame(difficulty);
       } else if (hud.phase === 'GAME_OVER' && e.code === 'Enter') {
         e.preventDefault();
-        engineRef.current?.startNewGame();
+        engineRef.current?.startNewGame(difficulty);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hud.phase]);
+  }, [hud.phase, difficulty, guideOpen]);
 
-  const handleStart = () => engineRef.current?.startNewGame();
+  const handleStart = () => {
+    setGuideOpen(false);
+    engineRef.current?.startNewGame(difficulty);
+  };
   const handleContinueEndless = () => engineRef.current?.continueEndless();
   const handleReturnTitle = () => engineRef.current?.returnToTitle();
   const handlePause = () => engineRef.current?.setPaused(true);
@@ -116,6 +140,14 @@ export default function App() {
     setBgmEnabled(next);
   };
 
+  const handleToggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
   const isTitle = hud.phase === 'TITLE_MENU';
 
   return (
@@ -126,8 +158,11 @@ export default function App() {
           <TitleScreen
             highScore={hud.highScore}
             bestStageCode={hud.bestStageCode}
+            difficulty={difficulty}
             muted={muted}
+            onSelectDifficulty={setDifficulty}
             onStart={handleStart}
+            onOpenGuide={() => setGuideOpen(true)}
             onToggleMute={handleToggleMute}
           />
         </div>
@@ -144,9 +179,11 @@ export default function App() {
             hud={hud}
             muted={muted}
             bgmEnabled={bgmEnabled}
+            isFullscreen={isFullscreen}
             onPause={handlePause}
             onToggleMute={handleToggleMute}
             onToggleBgm={handleToggleBgm}
+            onToggleFullscreen={handleToggleFullscreen}
           />
         </div>
 
@@ -213,8 +250,12 @@ export default function App() {
         onResume={handleResume}
         onRestart={handleStart}
         onContinueEndless={handleContinueEndless}
+        onOpenGuide={() => setGuideOpen(true)}
         onReturnTitle={handleReturnTitle}
       />
+
+      {/* Bestiary & Items Field Guide Modal */}
+      <FieldGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </main>
   );
 }

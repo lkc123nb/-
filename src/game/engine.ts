@@ -15,6 +15,7 @@ import {
   ActiveBuffSnapshot,
   ActiveBuffType,
   Bullet,
+  DifficultyId,
   Enemy,
   EnemyBullet,
   EnemyType,
@@ -110,6 +111,7 @@ export class PrairieKingEngine {
 
   // Game State
   private phase: GamePhase = 'TITLE_MENU';
+  private difficulty: DifficultyId = 'normal';
   private stageIndex = 0;
   private stageConfig: StageConfig = CAMPAIGN_STAGES[0];
   private stageElapsed = 0;
@@ -298,11 +300,17 @@ export class PrairieKingEngine {
 
   // --- PUBLIC ACTIONS ---
 
-  public startNewGame() {
+  public startNewGame(difficulty?: DifficultyId) {
     retroAudio.unlock();
+    if (difficulty) {
+      this.difficulty = difficulty;
+    }
     this.score = 0;
-    this.coins = 0;
-    this.lives = 3;
+    this.coins = this.difficulty === 'casual' ? 4 : 0;
+    this.lives =
+      this.difficulty === 'casual' ? 5 : this.difficulty === 'hardcore' ? 2 : 3;
+    this.maxLives =
+      this.difficulty === 'casual' ? 6 : this.difficulty === 'hardcore' ? 4 : 5;
     this.kills = 0;
     this.combo = 0;
     this.comboTimer = 0;
@@ -971,7 +979,13 @@ export class PrairieKingEngine {
       const interval =
         cfg.spawnIntervalStart +
         (cfg.spawnIntervalEnd - cfg.spawnIntervalStart) * progress;
-      this.spawnTimer = interval * (0.85 + Math.random() * 0.3);
+      const diffIntervalMult =
+        this.difficulty === 'casual'
+          ? 1.16
+          : this.difficulty === 'hardcore'
+          ? 0.82
+          : 1.0;
+      this.spawnTimer = interval * diffIntervalMult * (0.85 + Math.random() * 0.3);
 
       // Final 20% rush spawns pairs occasionally
       const count = !cfg.isBossStage && progress > 0.72 && Math.random() < 0.38 ? 2 : 1;
@@ -1026,7 +1040,13 @@ export class PrairieKingEngine {
     };
 
     const s = specs[type];
-    const stageSpeedMult = 1 + Math.min(0.4, this.stageIndex * 0.045);
+    const diffSpeedMult =
+      this.difficulty === 'casual'
+        ? 0.9
+        : this.difficulty === 'hardcore'
+        ? 1.12
+        : 1.0;
+    const stageSpeedMult = (1 + Math.min(0.4, this.stageIndex * 0.045)) * diffSpeedMult;
 
     this.enemies.push({
       id: this.nextId++,
@@ -1617,7 +1637,13 @@ export class PrairieKingEngine {
     this.comboTimer = 2.4;
 
     const comboMult = 1 + Math.min(2.0, Math.floor(this.combo / 5) * 0.25);
-    const earnedScore = Math.round(e.scoreValue * comboMult);
+    const diffScoreMult =
+      this.difficulty === 'hardcore'
+        ? 1.5
+        : this.difficulty === 'casual'
+        ? 0.85
+        : 1.0;
+    const earnedScore = Math.round(e.scoreValue * comboMult * diffScoreMult);
     this.addScore(earnedScore);
 
     const isHeavy = e.type === 'ogre' || e.type === 'mummy' || e.type === 'boss';
@@ -1667,8 +1693,11 @@ export class PrairieKingEngine {
     const isElite = e.type === 'ogre' || e.type === 'mummy' || e.type === 'charger';
     const roll = Math.random();
 
-    // Base drop rate (~26% normal, ~68% elites)
-    if (roll > (isElite ? 0.68 : 0.27)) return;
+    // Base drop rate (~27% normal, ~68% elites), boosted in Casual mode
+    const baseDrop = isElite ? 0.68 : 0.27;
+    const dropChance =
+      this.difficulty === 'casual' ? Math.min(0.88, baseDrop * 1.32) : baseDrop;
+    if (roll > dropChance) return;
 
     const r2 = Math.random();
     let type: PowerUpType = 'coin';
@@ -2655,6 +2684,7 @@ export class PrairieKingEngine {
 
     this.onHudChange({
       phase: this.phase,
+      difficulty: this.difficulty,
       score: this.score,
       highScore: this.saveData.highScore,
       bestStageCode: this.saveData.bestStageCode,
