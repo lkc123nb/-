@@ -24,15 +24,15 @@ export function GameTopBar({
   onToggleFullscreen: () => void;
 }) {
   return (
-    <header className="w-full max-w-[920px] mx-auto px-3 sm:px-5 py-2 flex items-center justify-between gap-3">
+    <header className="w-full max-w-[920px] mx-auto px-2.5 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3">
       {/* Left Cluster: Stage & Lives */}
-      <div className="flex items-center gap-4 min-w-0">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-[#f7e7c6] whitespace-nowrap">
+      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
+        <div className="flex flex-col min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-base font-bold text-[#f7e7c6] whitespace-nowrap">
             <span className="font-mono-num text-[#f5c542]">{hud.stageCode}</span>
-            <span>{hud.stageName}</span>
+            <span className="truncate max-w-[78px] sm:max-w-none">{hud.stageName}</span>
           </div>
-          <div className="mt-1 w-28 sm:w-36 h-1.5 bg-[#362419] rounded-xs overflow-hidden border border-[#5c3e2a]">
+          <div className="mt-1 w-20 sm:w-36 h-1.5 bg-[#362419] rounded-xs overflow-hidden border border-[#5c3e2a]">
             <div
               className="h-full bg-[#e6a639] transition-[width] duration-150"
               style={{ width: `${Math.round(hud.stageProgress * 100)}%` }}
@@ -41,42 +41,42 @@ export function GameTopBar({
         </div>
 
         <div
-          className="flex items-center gap-1"
+          className="flex items-center gap-0.5 sm:gap-1"
           aria-label={`生命值 ${hud.lives}/${hud.maxLives}`}
         >
           {Array.from({ length: Math.max(3, hud.lives) }).map((_, i) => (
-            <HeartIcon key={i} filled={i < hud.lives} className="w-5 h-5 shrink-0" />
+            <HeartIcon key={i} filled={i < hud.lives} className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
           ))}
         </div>
       </div>
 
       {/* Right Cluster: Coins, Score & Audio/Pause Controls */}
-      <div className="flex items-center gap-4 sm:gap-6 shrink-0">
-        <div className="flex items-center gap-1.5" aria-label={`金币 ${hud.coins}`}>
-          <CoinIcon className="w-5 h-5 shrink-0" />
-          <span className="font-mono-num text-base sm:text-lg font-bold text-[#ffd94a]">
+      <div className="flex items-center gap-2.5 sm:gap-5 shrink-0">
+        <div className="flex items-center gap-1" aria-label={`金币 ${hud.coins}`}>
+          <CoinIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+          <span className="font-mono-num text-sm sm:text-lg font-bold text-[#ffd94a]">
             {hud.coins}
           </span>
         </div>
 
         <div className="flex flex-col items-end leading-tight">
-          <span className="font-mono-num text-base sm:text-lg font-bold text-[#faf0dc]">
+          <span className="font-mono-num text-sm sm:text-lg font-bold text-[#faf0dc]">
             {hud.score.toLocaleString()}
           </span>
-          <span className="text-[11px] text-[#c7a983] font-mono-num">
+          <span className="text-[10px] sm:text-[11px] text-[#c7a983] font-mono-num">
             {hud.combo >= 3
               ? `${hud.combo} 连击`
               : `最高 ${hud.highScore.toLocaleString()}`}
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             type="button"
             onClick={onToggleBgm}
             title={bgmEnabled ? '关闭背景音乐' : '开启背景音乐'}
             aria-label={bgmEnabled ? '关闭背景音乐' : '开启背景音乐'}
-            className={`w-10 h-10 inline-flex items-center justify-center rounded-md border transition-colors cursor-pointer ${
+            className={`hidden sm:inline-flex w-10 h-10 items-center justify-center rounded-md border transition-colors cursor-pointer ${
               bgmEnabled && !muted
                 ? 'bg-[#2e1e15] border-[#785336] text-[#f5c542] hover:bg-[#3d281c]'
                 : 'bg-[#1f150f] border-[#453022] text-[#8a7058] hover:text-[#d1b492]'
@@ -90,7 +90,7 @@ export function GameTopBar({
             onClick={onToggleMute}
             title={muted ? '开启声音' : '静音'}
             aria-label={muted ? '开启声音' : '静音'}
-            className="w-10 h-10 inline-flex items-center justify-center rounded-md bg-[#2e1e15] hover:bg-[#3d281c] border border-[#785336] text-[#f5e6ca] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center rounded-md bg-[#2e1e15] hover:bg-[#3d281c] border border-[#785336] text-[#f5e6ca] transition-colors cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-4 h-4 text-[#b38b67]" />
@@ -118,7 +118,7 @@ export function GameTopBar({
             onClick={onPause}
             title="暂停 (Esc)"
             aria-label="暂停游戏"
-            className="w-10 h-10 inline-flex items-center justify-center rounded-md bg-[#2e1e15] hover:bg-[#3d281c] border border-[#785336] text-[#f5e6ca] transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center rounded-md bg-[#2e1e15] hover:bg-[#3d281c] border border-[#785336] text-[#f5e6ca] transition-colors cursor-pointer"
           >
             <Pause className="w-4 h-4" />
           </button>
@@ -263,6 +263,20 @@ export function ArenaOverlays({
               }}
             />
           </div>
+        </div>
+      )}
+
+      {/* Compact Active Buff readout on mobile/tablet (< lg) */}
+      {hud.activeBuffs.length > 0 && (
+        <div className="lg:hidden pointer-events-none absolute top-2 right-2 z-20 flex flex-col items-end gap-1">
+          {hud.activeBuffs.map((b) => (
+            <div
+              key={b.type}
+              className="px-2 py-0.5 rounded bg-[#1d120c]/90 border border-[#b58747] text-[11px] font-bold text-[#ffe38a] font-mono-num whitespace-nowrap"
+            >
+              {b.label} {b.remaining.toFixed(1)}s
+            </div>
+          ))}
         </div>
       )}
 

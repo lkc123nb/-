@@ -151,7 +151,7 @@ export default function App() {
   const isTitle = hud.phase === 'TITLE_MENU';
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#18110d] text-[#f5ead6] flex flex-col">
+    <main className="relative w-screen h-dvh overflow-hidden overscroll-none bg-[#18110d] text-[#f5ead6] flex flex-col">
       {/* Full-Viewport Title Screen Overlay */}
       {isTitle && (
         <div className="absolute inset-0 z-30">
@@ -188,14 +188,20 @@ export default function App() {
         </div>
 
         {/* Center Playfield + Side Info Rail */}
-        <div className="flex-1 w-full max-w-[920px] mx-auto px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-center gap-5 min-h-0">
+        <div className="flex-1 w-full max-w-[920px] mx-auto px-2.5 sm:px-5 py-1.5 sm:py-3 flex items-center justify-center gap-5 min-h-0">
           <GameSideRail hud={hud} onUseHeldItem={handleUseHeldItem} />
 
-          {/* Aspect-locked Crisp 1:1 Pixel Arena Container */}
-          <div className="relative h-full max-h-[min(calc(100vh-116px),720px)] aspect-square max-w-full flex items-center justify-center rounded-lg border-4 border-[#523724] bg-[#291b12] shadow-[0_14px_40px_rgba(0,0,0,0.65)] overflow-hidden">
+          {/* Aspect-locked Crisp 1:1 Pixel Arena Container (safe on both portrait phones & landscape desktop) */}
+          <div
+            className={`relative aspect-square flex items-center justify-center rounded-lg border-4 border-[#523724] bg-[#291b12] shadow-[0_14px_40px_rgba(0,0,0,0.65)] overflow-hidden ${
+              isTouchDevice
+                ? 'w-[min(calc(100vw-20px),calc(100dvh-215px),560px)]'
+                : 'w-[min(calc(100vw-24px),calc(100dvh-116px),700px)]'
+            }`}
+          >
             <canvas
               ref={canvasRef}
-              className="pixel-canvas w-full h-full block cursor-crosshair"
+              className="pixel-canvas w-full h-full block cursor-crosshair touch-none"
             />
 
             {/* Compact Held-Item button on smaller desktop/tablet screens (< lg) */}
