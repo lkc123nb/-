@@ -189,9 +189,17 @@ export class PrairieKingEngine {
   private mouseDown = false;
   private mouseActive = false;
 
-  // Touch virtual stick inputs
+  // Touch virtual stick & direct canvas touch-to-aim inputs
   private touchMove = { x: 0, y: 0 };
   private touchAim = { x: 0, y: 0, active: false };
+  private canvasTouchAim = {
+    id: null as number | null,
+    x: ARENA_SIZE / 2,
+    y: ARENA_SIZE / 2,
+    active: false,
+  };
+  private autoAimEnabled = false;
+  private lastTouchInputTime = 0;
 
   // Bound event listeners for cleanup
   private boundKeyDown: (e: KeyboardEvent) => void;
@@ -201,6 +209,9 @@ export class PrairieKingEngine {
   private boundMouseMove: (e: MouseEvent) => void;
   private boundMouseDown: (e: MouseEvent) => void;
   private boundMouseUp: (e: MouseEvent) => void;
+  private boundCanvasTouchStart: (e: TouchEvent) => void;
+  private boundCanvasTouchMove: (e: TouchEvent) => void;
+  private boundCanvasTouchEnd: (e: TouchEvent) => void;
   private boundContextMenu: (e: MouseEvent) => void;
 
   constructor(
@@ -265,6 +276,9 @@ export class PrairieKingEngine {
     this.boundMouseMove = this.handleMouseMove.bind(this);
     this.boundMouseDown = this.handleMouseDown.bind(this);
     this.boundMouseUp = this.handleMouseUp.bind(this);
+    this.boundCanvasTouchStart = this.handleCanvasTouchStart.bind(this);
+    this.boundCanvasTouchMove = this.handleCanvasTouchMove.bind(this);
+    this.boundCanvasTouchEnd = this.handleCanvasTouchEnd.bind(this);
     this.boundContextMenu = (e: MouseEvent) => {
       e.preventDefault();
       if (this.phase === 'PLAYING') {
@@ -279,6 +293,10 @@ export class PrairieKingEngine {
     canvas.addEventListener('mousemove', this.boundMouseMove);
     canvas.addEventListener('mousedown', this.boundMouseDown);
     window.addEventListener('mouseup', this.boundMouseUp);
+    canvas.addEventListener('touchstart', this.boundCanvasTouchStart, { passive: false });
+    window.addEventListener('touchmove', this.boundCanvasTouchMove, { passive: false });
+    window.addEventListener('touchend', this.boundCanvasTouchEnd, { passive: false });
+    window.addEventListener('touchcancel', this.boundCanvasTouchEnd, { passive: false });
     canvas.addEventListener('contextmenu', this.boundContextMenu);
 
     this.pushHudSnapshot();
@@ -298,6 +316,10 @@ export class PrairieKingEngine {
     this.canvas.removeEventListener('mousemove', this.boundMouseMove);
     this.canvas.removeEventListener('mousedown', this.boundMouseDown);
     window.removeEventListener('mouseup', this.boundMouseUp);
+    this.canvas.removeEventListener('touchstart', this.boundCanvasTouchStart);
+    window.removeEventListener('touchmove', this.boundCanvasTouchMove);
+    window.removeEventListener('touchend', this.boundCanvasTouchEnd);
+    window.removeEventListener('touchcancel', this.boundCanvasTouchEnd);
     this.canvas.removeEventListener('contextmenu', this.boundContextMenu);
   }
 
@@ -396,6 +418,10 @@ export class PrairieKingEngine {
     this.activeBuffs = {};
     this.keys.clear();
     this.mouseDown = false;
+    this.touchMove = { x: 0, y: 0 };
+    this.touchAim = { x: 0, y: 0, active: false };
+    this.canvasTouchAim.id = null;
+    this.canvasTouchAim.active = false;
     this.player = this.createInitialPlayer();
     this.phase = 'PLAYING';
     this.loadStage(safeStart, true);
@@ -435,6 +461,10 @@ export class PrairieKingEngine {
     this.phase = 'TITLE_MENU';
     this.keys.clear();
     this.mouseDown = false;
+    this.touchMove = { x: 0, y: 0 };
+    this.touchAim = { x: 0, y: 0, active: false };
+    this.canvasTouchAim.id = null;
+    this.canvasTouchAim.active = false;
     this.pushHudSnapshot();
   }
 
@@ -444,6 +474,10 @@ export class PrairieKingEngine {
       retroAudio.stopBgm();
       this.keys.clear();
       this.mouseDown = false;
+      this.touchMove = { x: 0, y: 0 };
+      this.touchAim = { x: 0, y: 0, active: false };
+      this.canvasTouchAim.id = null;
+      this.canvasTouchAim.active = false;
       this.pushHudSnapshot();
     } else if (!paused && this.phase === 'PAUSED') {
       this.phase = this.stageTimerDone && this.merchantOffers.length > 0 ? 'MERCHANT' : 'PLAYING';
@@ -540,14 +574,27 @@ export class PrairieKingEngine {
   }
 
   public setTouchMove(x: number, y: number) {
+    this.lastTouchInputTime = performance.now();
+    this.mouseActive = false;
+    this.mouseDown = false;
     this.touchMove.x = x;
     this.touchMove.y = y;
   }
 
   public setTouchAim(x: number, y: number, active: boolean) {
+    this.lastTouchInputTime = performance.now();
+    this.mouseActive = false;
+    this.mouseDown = false;
+    if (active) {
+      retroAudio.unlock();
+    }
     this.touchAim.x = x;
     this.touchAim.y = y;
     this.touchAim.active = active;
+  }
+
+  public setAutoAim(enabled: boolean) {
+    this.autoAimEnabled = enabled;
   }
 
   // --- STAGE LOADING ---
@@ -686,9 +733,13 @@ export class PrairieKingEngine {
     this.mouseDown = false;
     this.touchMove = { x: 0, y: 0 };
     this.touchAim = { x: 0, y: 0, active: false };
+    this.canvasTouchAim.id = null;
+    this.canvasTouchAim.active = false;
   }
 
   private handleMouseMove(e: MouseEvent) {
+    // Ignore delayed synthetic mouse events emitted by mobile browsers after touch
+    if (performance.now() - this.lastTouchInputTime < 800) return;
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     this.mousePos.x = ((e.clientX - rect.left) / rect.width) * ARENA_SIZE;
@@ -697,6 +748,7 @@ export class PrairieKingEngine {
   }
 
   private handleMouseDown(e: MouseEvent) {
+    if (performance.now() - this.lastTouchInputTime < 800) return;
     if (e.button === 0) {
       retroAudio.unlock();
       this.mouseDown = true;
@@ -705,8 +757,62 @@ export class PrairieKingEngine {
   }
 
   private handleMouseUp(e: MouseEvent) {
+    if (performance.now() - this.lastTouchInputTime < 800) return;
     if (e.button === 0) {
       this.mouseDown = false;
+    }
+  }
+
+  private updateCanvasTouchCoords(clientX: number, clientY: number) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    this.canvasTouchAim.x = Math.max(
+      0,
+      Math.min(ARENA_SIZE, ((clientX - rect.left) / rect.width) * ARENA_SIZE)
+    );
+    this.canvasTouchAim.y = Math.max(
+      0,
+      Math.min(ARENA_SIZE, ((clientY - rect.top) / rect.height) * ARENA_SIZE)
+    );
+  }
+
+  private handleCanvasTouchStart(e: TouchEvent) {
+    this.lastTouchInputTime = performance.now();
+    this.mouseActive = false;
+    this.mouseDown = false;
+    if (this.phase !== 'PLAYING') return;
+    if (this.canvasTouchAim.id !== null) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    e.preventDefault();
+    retroAudio.unlock();
+    this.canvasTouchAim.id = t.identifier;
+    this.canvasTouchAim.active = true;
+    this.updateCanvasTouchCoords(t.clientX, t.clientY);
+  }
+
+  private handleCanvasTouchMove(e: TouchEvent) {
+    if (this.canvasTouchAim.id === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === this.canvasTouchAim.id) {
+        e.preventDefault();
+        this.lastTouchInputTime = performance.now();
+        this.updateCanvasTouchCoords(t.clientX, t.clientY);
+        break;
+      }
+    }
+  }
+
+  private handleCanvasTouchEnd(e: TouchEvent) {
+    if (this.canvasTouchAim.id === null) return;
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const t = e.changedTouches[i];
+      if (t.identifier === this.canvasTouchAim.id) {
+        this.canvasTouchAim.id = null;
+        this.canvasTouchAim.active = false;
+        break;
+      }
     }
   }
 
@@ -914,7 +1020,7 @@ export class PrairieKingEngine {
     // Move with smooth corner sliding
     this.moveCircleWithCollision(p, p.vx * dt, p.vy * dt, false, true);
 
-    // Shooting input: 8-way Arrow keys OR Touch Aim OR Mouse Left Click
+    // Shooting input: 8-way Arrow keys OR Right Touch Aim Stick OR Direct Canvas Touch OR Mouse
     if (this.phase === 'PLAYING') {
       let sx = 0;
       let sy = 0;
@@ -931,12 +1037,33 @@ export class PrairieKingEngine {
         p.aimY = sy / len;
         wantsShoot = true;
       } else if (this.touchAim.active) {
+        wantsShoot = true;
         const len = Math.hypot(this.touchAim.x, this.touchAim.y);
-        if (len > 0.15) {
+        if (len > 0.08) {
+          // Manual right-stick tilt immediately steers 360-degree aim
           p.aimX = this.touchAim.x / len;
           p.aimY = this.touchAim.y / len;
-          wantsShoot = true;
+        } else if (this.autoAimEnabled) {
+          const target = this.findNearestEnemy();
+          if (target) {
+            const dx = target.x - p.x;
+            const dy = target.y - p.y;
+            const dLen = Math.hypot(dx, dy);
+            if (dLen > 1) {
+              p.aimX = dx / dLen;
+              p.aimY = dy / dLen;
+            }
+          }
         }
+      } else if (this.canvasTouchAim.active) {
+        const dx = this.canvasTouchAim.x - p.x;
+        const dy = this.canvasTouchAim.y - p.y;
+        const len = Math.hypot(dx, dy);
+        if (len > 4) {
+          p.aimX = dx / len;
+          p.aimY = dy / len;
+        }
+        wantsShoot = true;
       } else if (this.mouseDown && this.mouseActive) {
         const dx = this.mousePos.x - p.x;
         const dy = this.mousePos.y - p.y;
@@ -954,12 +1081,40 @@ export class PrairieKingEngine {
           p.aimX = dx / len;
           p.aimY = dy / len;
         }
+      } else if (this.autoAimEnabled) {
+        const target = this.findNearestEnemy();
+        if (target) {
+          const dx = target.x - p.x;
+          const dy = target.y - p.y;
+          const dLen = Math.hypot(dx, dy);
+          if (dLen > 1) {
+            p.aimX = dx / dLen;
+            p.aimY = dy / dLen;
+          }
+        }
       }
 
       if (wantsShoot && p.shootCooldown <= 0 && p.dashTimer <= 0) {
         this.firePlayerWeapon();
       }
     }
+  }
+
+  private findNearestEnemy(): Enemy | null {
+    let best: Enemy | null = null;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) continue;
+      const dx = e.x - this.player.x;
+      const dy = e.y - this.player.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        best = e;
+      }
+    }
+    return best;
   }
 
   private firePlayerWeapon() {
@@ -2440,9 +2595,13 @@ export class PrairieKingEngine {
     this.renderParticles(ctx, false);
     this.renderFloatingTexts(ctx);
 
-    // 9. Aim reticle when using mouse
-    if (this.phase === 'PLAYING' && this.mouseActive) {
-      this.renderCrosshair(ctx);
+    // 9. Aim reticle when using mouse OR directional aim guide when using touch
+    if (this.phase === 'PLAYING') {
+      if (this.touchAim.active || this.canvasTouchAim.active) {
+        this.renderTouchAimGuide(ctx);
+      } else if (this.mouseActive) {
+        this.renderCrosshair(ctx);
+      }
     }
 
     // 10. Screen flashes (Nuke / Damage)
@@ -2867,6 +3026,46 @@ export class PrairieKingEngine {
     ctx.stroke();
     ctx.fillStyle = '#ffe066';
     ctx.fillRect(mx - 1, my - 1, 2, 2);
+  }
+
+  private renderTouchAimGuide(ctx: CanvasRenderingContext2D) {
+    const p = this.player;
+    const angle = Math.atan2(p.aimY, p.aimX);
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+
+    // Subtle glowing directional aim dots & arrow tip ahead of hero
+    ctx.fillStyle = 'rgba(255, 224, 102, 0.82)';
+    ctx.fillRect(19, -1.5, 4, 3);
+    ctx.fillRect(27, -1.5, 4, 3);
+
+    ctx.beginPath();
+    ctx.moveTo(41, 0);
+    ctx.lineTo(34, -4.5);
+    ctx.lineTo(35.5, 0);
+    ctx.lineTo(34, 4.5);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd94a';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(28, 17, 9, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+
+    // If dragging directly on the arena canvas, show a crisp target ring under finger
+    if (this.canvasTouchAim.active) {
+      const tx = Math.round(this.canvasTouchAim.x);
+      const ty = Math.round(this.canvasTouchAim.y);
+      ctx.strokeStyle = 'rgba(255, 198, 92, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd94a';
+      ctx.fillRect(tx - 1.5, ty - 1.5, 3, 3);
+    }
   }
 
   // --- HUD SNAPSHOT ---

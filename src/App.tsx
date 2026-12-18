@@ -87,15 +87,28 @@ export default function App() {
   const [muted, setMuted] = useState(INITIAL_SAVE.muted);
   const [bgmEnabled, setBgmEnabled] = useState(INITIAL_SAVE.bgmEnabled);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
+  const [autoAim, setAutoAim] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Detect coarse pointer for optional mobile touch controls
+  // Detect coarse pointer / touch screens reliably (including mobile WebViews & first touch)
   useEffect(() => {
-    const mq = window.matchMedia('(pointer: coarse)');
-    setIsTouchDevice(mq.matches);
-    const listener = (e: MediaQueryListEvent) => setIsTouchDevice(e.matches);
-    mq.addEventListener('change', listener);
-    return () => mq.removeEventListener('change', listener);
+    const mqCoarse = window.matchMedia('(pointer: coarse)');
+    const mqAnyCoarse = window.matchMedia('(any-pointer: coarse)');
+    const checkTouch = () =>
+      mqCoarse.matches ||
+      mqAnyCoarse.matches ||
+      ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+    setIsTouchDevice(checkTouch());
+    const listener = () => setIsTouchDevice(checkTouch());
+    const onFirstTouch = () => setIsTouchDevice(true);
+    mqCoarse.addEventListener('change', listener);
+    mqAnyCoarse.addEventListener('change', listener);
+    window.addEventListener('touchstart', onFirstTouch, { passive: true, once: true });
+    return () => {
+      mqCoarse.removeEventListener('change', listener);
+      mqAnyCoarse.removeEventListener('change', listener);
+      window.removeEventListener('touchstart', onFirstTouch);
+    };
   }, []);
 
   // Track Fullscreen API state cleanly
@@ -238,6 +251,13 @@ export default function App() {
   const handlePause = () => engineRef.current?.setPaused(true);
   const handleResume = () => engineRef.current?.setPaused(false);
   const handleUseHeldItem = () => engineRef.current?.useHeldItem();
+  const handleToggleAutoAim = () => {
+    setAutoAim((prev) => {
+      const next = !prev;
+      engineRef.current?.setAutoAim(next);
+      return next;
+    });
+  };
   const handleBuyOffer = (id: string) => engineRef.current?.buyMerchantOffer(id);
   const handleProceedNextStage = () => engineRef.current?.proceedNextStage();
 
@@ -315,7 +335,7 @@ export default function App() {
           <div
             className={`relative aspect-square flex items-center justify-center rounded-lg border-4 border-[#523724] bg-[#291b12] shadow-[0_14px_40px_rgba(0,0,0,0.65)] overflow-hidden ${
               isTouchDevice
-                ? 'w-[min(calc(100vw-20px),calc(100dvh-215px),560px)]'
+                ? 'w-[min(calc(100vw-20px),calc(100dvh-230px),540px)]'
                 : 'w-[min(calc(100vw-24px),calc(100dvh-116px),700px)]'
             }`}
           >
@@ -358,10 +378,12 @@ export default function App() {
           <TouchControls
             heldItem={hud.heldItem}
             dashReady={hud.dashReadyRatio >= 0.99}
+            autoAim={autoAim}
             onMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
             onAim={(x, y, active) => engineRef.current?.setTouchAim(x, y, active)}
             onDash={() => engineRef.current?.triggerDash()}
             onUseItem={handleUseHeldItem}
+            onToggleAutoAim={handleToggleAutoAim}
           />
         ) : (
           <footer className="w-full py-1.5 px-4 text-center text-xs text-[#a68c6e] shrink-0">
