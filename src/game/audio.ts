@@ -230,6 +230,18 @@ class RetroAudioEngine {
     });
   }
 
+  public playAchievement() {
+    this.unlock();
+    // Bright heroic Western brass/chiptune trophy fanfare
+    const notes = [587.3, 740.0, 880.0, 1174.7, 1480.0];
+    const delays = [0, 0.065, 0.13, 0.21, 0.3];
+    const durs = [0.08, 0.08, 0.09, 0.14, 0.28];
+    notes.forEach((n, i) => {
+      this.tone(n, n, durs[i], 'triangle', 0.13, delays[i]);
+      this.tone(n * 0.5, n * 0.5, durs[i], 'square', 0.05, delays[i]);
+    });
+  }
+
   public startBgm(boss = false) {
     this.isBossTrack = boss;
     if (this.muted || !this.bgmEnabled) return;

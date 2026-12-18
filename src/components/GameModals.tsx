@@ -7,6 +7,7 @@ interface GameModalsProps {
   onRestart: () => void;
   onContinueEndless: () => void;
   onOpenGuide: () => void;
+  onOpenTrophies: () => void;
   onReturnTitle: () => void;
 }
 
@@ -16,6 +17,7 @@ export function GameModals({
   onRestart,
   onContinueEndless,
   onOpenGuide,
+  onOpenTrophies,
   onReturnTitle,
 }: GameModalsProps) {
   if (
@@ -64,6 +66,13 @@ export function GameModals({
                 className="flex-1 h-11 px-4 rounded-lg bg-[#d98c2b] hover:bg-[#eb9d38] text-[#1a0f08] font-bold text-sm cursor-pointer whitespace-nowrap"
               >
                 继续战斗
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTrophies}
+                className="h-11 px-4 rounded-lg bg-[#382519] hover:bg-[#4a3222] border border-[#b88642] text-[#ffd94a] font-semibold text-sm cursor-pointer whitespace-nowrap"
+              >
+                奖杯 ({hud.unlockedAchievementsCount}/{hud.totalAchievements})
               </button>
               <button
                 type="button"
@@ -125,13 +134,20 @@ export function GameModals({
               </div>
             </div>
 
-            <div className="mt-6 flex items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onRestart}
                 className="flex-1 h-11 px-5 rounded-lg bg-[#d98c2b] hover:bg-[#eb9d38] text-[#1a0f08] font-black text-sm tracking-wide cursor-pointer whitespace-nowrap"
               >
                 再来一局
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTrophies}
+                className="h-11 px-4 rounded-lg bg-[#382519] hover:bg-[#4a3222] border border-[#b88642] text-[#ffd94a] font-semibold text-sm cursor-pointer whitespace-nowrap"
+              >
+                荣誉奖杯
               </button>
               <button
                 type="button"
@@ -179,13 +195,20 @@ export function GameModals({
               </div>
             </div>
 
-            <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
+            <div className="mt-6 flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={onContinueEndless}
                 className="flex-1 h-11 px-4 rounded-lg bg-[#d98c2b] hover:bg-[#eb9d38] text-[#1a0f08] font-black text-sm tracking-wide cursor-pointer whitespace-nowrap"
               >
                 挑战无尽模式
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTrophies}
+                className="h-11 px-4 rounded-lg bg-[#382519] hover:bg-[#4a3222] border border-[#b88642] text-[#ffd94a] font-semibold text-sm cursor-pointer whitespace-nowrap"
+              >
+                荣誉奖杯
               </button>
               <button
                 type="button"

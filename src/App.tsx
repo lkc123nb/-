@@ -1,10 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AchievementsModal } from './components/AchievementsModal';
+import { AchievementToast } from './components/AchievementToast';
 import { FieldGuideModal } from './components/FieldGuideModal';
 import { ArenaOverlays, GameSideRail, GameTopBar } from './components/GameHud';
 import { GameModals } from './components/GameModals';
 import { PowerUpSvg } from './components/Icons';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
+import {
+  ACHIEVEMENTS,
+  AchievementSaveState,
+  AchievementToastItem,
+  loadAchievementSave,
+} from './game/achievements';
 import {
   loadHighScoreData,
   POWERUP_LABELS,
@@ -13,6 +21,7 @@ import {
 import { DifficultyId, HudSnapshot } from './game/types';
 
 const INITIAL_SAVE = loadHighScoreData();
+const INITIAL_ACHIEVEMENTS = loadAchievementSave();
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'TITLE_MENU',
@@ -42,6 +51,8 @@ const INITIAL_HUD: HudSnapshot = {
   bossMaxHp: 125,
   isNewHighScore: false,
   isEndless: false,
+  unlockedAchievementsCount: Object.keys(INITIAL_ACHIEVEMENTS.unlocked).length,
+  totalAchievements: ACHIEVEMENTS.length,
 };
 
 export default function App() {
@@ -51,6 +62,10 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [trophyOpen, setTrophyOpen] = useState(false);
+  const [achievementSave, setAchievementSave] =
+    useState<AchievementSaveState>(INITIAL_ACHIEVEMENTS);
+  const [toastQueue, setToastQueue] = useState<AchievementToastItem[]>([]);
   const [muted, setMuted] = useState(INITIAL_SAVE.muted);
   const [bgmEnabled, setBgmEnabled] = useState(INITIAL_SAVE.bgmEnabled);
   const [isTouchDevice, setIsTouchDevice] = useState(false);
@@ -74,13 +89,33 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
+  // Auto-advance achievement toast queue (3.6s per trophy toast)
+  useEffect(() => {
+    if (toastQueue.length === 0) return;
+    const timer = window.setTimeout(() => {
+      setToastQueue((prev) => prev.slice(1));
+    }, 3600);
+    return () => window.clearTimeout(timer);
+  }, [toastQueue]);
+
   // Mount isolated 60fps Canvas Game Engine once
   useEffect(() => {
     if (!canvasRef.current) return;
-    const engine = new PrairieKingEngine(canvasRef.current, (snapshot) => {
-      setHud(snapshot);
-    });
+    const engine = new PrairieKingEngine(
+      canvasRef.current,
+      (snapshot) => {
+        setHud(snapshot);
+      },
+      (achievement, updatedSave) => {
+        setAchievementSave(updatedSave);
+        setToastQueue((prev) => [
+          ...prev,
+          { key: `${achievement.id}-${Date.now()}`, achievement },
+        ]);
+      }
+    );
     engineRef.current = engine;
+    setAchievementSave(engine.getAchievementState());
     const prefs = engine.getAudioPrefs();
     setMuted(prefs.muted);
     setBgmEnabled(prefs.bgmEnabled);
@@ -91,13 +126,14 @@ export default function App() {
     };
   }, []);
 
-  // Enter/Space shortcut on Title Screen & End Screens (disabled while Field Guide is open)
+  // Enter/Space shortcut on Title Screen & End Screens (disabled while overlays are open)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (guideOpen) {
+      if (guideOpen || trophyOpen) {
         if (e.code === 'Escape') {
           e.preventDefault();
           setGuideOpen(false);
+          setTrophyOpen(false);
         }
         return;
       }
@@ -114,10 +150,19 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hud.phase, difficulty, guideOpen]);
+  }, [hud.phase, difficulty, guideOpen, trophyOpen]);
+
+  const handleOpenTrophies = () => {
+    if (engineRef.current) {
+      setAchievementSave(engineRef.current.getAchievementState());
+    }
+    setGuideOpen(false);
+    setTrophyOpen(true);
+  };
 
   const handleStart = () => {
     setGuideOpen(false);
+    setTrophyOpen(false);
     engineRef.current?.startNewGame(difficulty);
   };
   const handleContinueEndless = () => engineRef.current?.continueEndless();
@@ -159,10 +204,13 @@ export default function App() {
             highScore={hud.highScore}
             bestStageCode={hud.bestStageCode}
             difficulty={difficulty}
+            unlockedAchievements={hud.unlockedAchievementsCount}
+            totalAchievements={hud.totalAchievements}
             muted={muted}
             onSelectDifficulty={setDifficulty}
             onStart={handleStart}
             onOpenGuide={() => setGuideOpen(true)}
+            onOpenTrophies={handleOpenTrophies}
             onToggleMute={handleToggleMute}
           />
         </div>
@@ -257,11 +305,22 @@ export default function App() {
         onRestart={handleStart}
         onContinueEndless={handleContinueEndless}
         onOpenGuide={() => setGuideOpen(true)}
+        onOpenTrophies={handleOpenTrophies}
         onReturnTitle={handleReturnTitle}
       />
 
       {/* Bestiary & Items Field Guide Modal */}
       <FieldGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      {/* Achievements & Trophy Room Modal */}
+      <AchievementsModal
+        open={trophyOpen}
+        save={achievementSave}
+        onClose={() => setTrophyOpen(false)}
+      />
+
+      {/* Live Non-Blocking Trophy Unlock Toast */}
+      <AchievementToast item={toastQueue[0] ?? null} />
     </main>
   );
 }

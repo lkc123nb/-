@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Trophy, Volume2, VolumeX } from 'lucide-react';
 import titleArtUrl from '../assets/images/prairie_king_title_art_1797510641425.jpg';
 import { DifficultyId } from '../game/types';
 import { PrairieKingTitleLockup } from './Icons';
@@ -8,10 +8,13 @@ interface TitleScreenProps {
   highScore: number;
   bestStageCode: string;
   difficulty: DifficultyId;
+  unlockedAchievements: number;
+  totalAchievements: number;
   muted: boolean;
   onSelectDifficulty: (d: DifficultyId) => void;
   onStart: () => void;
   onOpenGuide: () => void;
+  onOpenTrophies: () => void;
   onToggleMute: () => void;
 }
 
@@ -25,10 +28,13 @@ export function TitleScreen({
   highScore,
   bestStageCode,
   difficulty,
+  unlockedAchievements,
+  totalAchievements,
   muted,
   onSelectDifficulty,
   onStart,
   onOpenGuide,
+  onOpenTrophies,
   onToggleMute,
 }: TitleScreenProps) {
   const [imgError, setImgError] = useState(false);
@@ -61,15 +67,27 @@ export function TitleScreen({
         aria-hidden="true"
       />
 
-      {/* Top right quiet affordances: Field Guide & Audio */}
-      <div className="relative z-10 flex items-center justify-end gap-2.5 px-6 pt-5">
+      {/* Top right quiet affordances: Trophies, Field Guide & Audio */}
+      <div className="relative z-10 flex items-center justify-end gap-2 sm:gap-2.5 px-4 sm:px-6 pt-5">
+        <button
+          type="button"
+          onClick={onOpenTrophies}
+          className="h-10 px-3 sm:px-3.5 inline-flex items-center gap-1.5 sm:gap-2 rounded-lg bg-[#1d130e]/82 hover:bg-[#2b1c14] border border-[#b58747]/45 text-[#f5e7cb] text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
+        >
+          <Trophy className="w-4 h-4 text-[#ffd94a]" />
+          <span>奖杯</span>
+          <span className="font-mono-num text-[#ffd94a] font-bold">
+            {unlockedAchievements}/{totalAchievements}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenGuide}
-          className="h-10 px-3.5 inline-flex items-center gap-2 rounded-lg bg-[#1d130e]/82 hover:bg-[#2b1c14] border border-[#b58747]/45 text-[#f5e7cb] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
+          className="h-10 px-3 sm:px-3.5 inline-flex items-center gap-1.5 sm:gap-2 rounded-lg bg-[#1d130e]/82 hover:bg-[#2b1c14] border border-[#b58747]/45 text-[#f5e7cb] text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#f5c542]"
         >
           <BookOpen className="w-4 h-4 text-[#f5c542]" />
-          <span>荒野图鉴</span>
+          <span>图鉴</span>
         </button>
 
         <button

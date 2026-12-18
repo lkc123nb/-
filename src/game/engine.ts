@@ -1,3 +1,11 @@
+import {
+  ACHIEVEMENTS,
+  AchievementDef,
+  AchievementSaveState,
+  getStartingBonusCoins,
+  loadAchievementSave,
+  saveAchievementSave,
+} from './achievements';
 import { retroAudio } from './audio';
 import { getSpriteAtlas, SpriteAtlas } from './sprites';
 import {
@@ -98,6 +106,10 @@ export class PrairieKingEngine {
   private ctx: CanvasRenderingContext2D;
   private atlas: SpriteAtlas;
   private onHudChange: (snapshot: HudSnapshot) => void;
+  private onAchievementUnlock?: (
+    def: AchievementDef,
+    save: AchievementSaveState
+  ) => void;
 
   // Offscreen static tilemap cache for the current stage
   private mapCache: HTMLCanvasElement;
@@ -130,6 +142,7 @@ export class PrairieKingEngine {
   private comboTimer = 0;
   private isNewHighScore = false;
   private saveData: HighScoreData;
+  private achievementSave: AchievementSaveState;
   private upgrades: UpgradeLevels = { boots: 0, gun: 0, ammo: 0 };
 
   // Held & Active Powerups
@@ -178,7 +191,8 @@ export class PrairieKingEngine {
 
   constructor(
     canvas: HTMLCanvasElement,
-    onHudChange: (snapshot: HudSnapshot) => void
+    onHudChange: (snapshot: HudSnapshot) => void,
+    onAchievementUnlock?: (def: AchievementDef, save: AchievementSaveState) => void
   ) {
     this.canvas = canvas;
     this.canvas.width = ARENA_SIZE;
@@ -188,7 +202,9 @@ export class PrairieKingEngine {
 
     this.atlas = getSpriteAtlas();
     this.onHudChange = onHudChange;
+    this.onAchievementUnlock = onAchievementUnlock;
     this.saveData = loadHighScoreData();
+    this.achievementSave = loadAchievementSave();
     retroAudio.setMuted(this.saveData.muted);
     retroAudio.setBgmEnabled(this.saveData.bgmEnabled);
 
@@ -300,13 +316,21 @@ export class PrairieKingEngine {
 
   // --- PUBLIC ACTIONS ---
 
+  public getAchievementState(): AchievementSaveState {
+    return {
+      ...this.achievementSave,
+      unlocked: { ...this.achievementSave.unlocked },
+    };
+  }
+
   public startNewGame(difficulty?: DifficultyId) {
     retroAudio.unlock();
     if (difficulty) {
       this.difficulty = difficulty;
     }
+    const trophyBonusCoins = getStartingBonusCoins(this.achievementSave);
     this.score = 0;
-    this.coins = this.difficulty === 'casual' ? 4 : 0;
+    this.coins = (this.difficulty === 'casual' ? 4 : 0) + trophyBonusCoins;
     this.lives =
       this.difficulty === 'casual' ? 5 : this.difficulty === 'hardcore' ? 2 : 3;
     this.maxLives =
@@ -323,6 +347,15 @@ export class PrairieKingEngine {
     this.player = this.createInitialPlayer();
     this.phase = 'PLAYING';
     this.loadStage(0, true);
+    if (trophyBonusCoins > 0) {
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 26,
+        `奖杯庇佑 +${trophyBonusCoins}G`,
+        '#ffd94a',
+        1.1
+      );
+    }
     retroAudio.startBgm(false);
     this.pushHudSnapshot();
   }
@@ -432,6 +465,7 @@ export class PrairieKingEngine {
     }
 
     this.burstParticles(offer.x, offer.y, '#ffd94a', 14, 100);
+    this.evaluateUpgradeAchievements();
     this.pushHudSnapshot();
   }
 
@@ -1645,6 +1679,7 @@ export class PrairieKingEngine {
         : 1.0;
     const earnedScore = Math.round(e.scoreValue * comboMult * diffScoreMult);
     this.addScore(earnedScore);
+    this.evaluateKillAchievements();
 
     const isHeavy = e.type === 'ogre' || e.type === 'mummy' || e.type === 'boss';
     retroAudio.playEnemyKill(isHeavy);
@@ -1913,6 +1948,7 @@ export class PrairieKingEngine {
 
     this.phase = 'MERCHANT';
     this.merchantEntryTimer = 0;
+    this.evaluateStageAchievements(this.stageIndex);
     this.buildMerchantOffers();
     this.stageBannerText = '旅商抵达 · 选择补给或从下方离开';
     this.stageBannerTimer = 3.2;
@@ -2010,10 +2046,103 @@ export class PrairieKingEngine {
   }
 
   private triggerVictory() {
+    this.evaluateStageAchievements(6);
     this.phase = 'VICTORY';
     retroAudio.stopBgm();
     retroAudio.playVictory();
     this.pushHudSnapshot();
+  }
+
+  // --- ACHIEVEMENTS & REWARDS ---
+
+  private unlockAchievement(id: string) {
+    if (this.achievementSave.unlocked[id]) return;
+    const def = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!def) return;
+
+    this.achievementSave.unlocked[id] = Date.now();
+    saveAchievementSave(this.achievementSave);
+
+    // Grant concrete rewards immediately!
+    if (def.reward.coins > 0) {
+      this.coins += def.reward.coins;
+    }
+    if (def.reward.score > 0) {
+      this.addScore(def.reward.score);
+    }
+    if (def.reward.extraLife) {
+      this.lives = Math.min(this.maxLives, this.lives + 1);
+    }
+
+    // Audio & in-world golden trophy celebration
+    retroAudio.playAchievement();
+    this.burstParticles(this.player.x, this.player.y, '#ffd94a', 20, 130);
+    this.spawnRing(this.player.x, this.player.y, '#ffd94a', 52);
+    this.spawnFloatingText(
+      this.player.x,
+      this.player.y - 26,
+      `成就解锁: ${def.title}!`,
+      '#ffe366',
+      1.2
+    );
+
+    this.onAchievementUnlock?.(def, this.getAchievementState());
+    this.pushHudSnapshot();
+  }
+
+  private evaluateKillAchievements() {
+    this.achievementSave.lifetimeKills += 1;
+    if (this.combo > this.achievementSave.bestCombo) {
+      this.achievementSave.bestCombo = this.combo;
+    }
+    saveAchievementSave(this.achievementSave);
+
+    const total = this.achievementSave.lifetimeKills;
+    if (total >= 10) this.unlockAchievement('first_blood');
+    if (total >= 100) this.unlockAchievement('prairie_hunter');
+    if (total >= 300) this.unlockAchievement('slayer_300');
+    if (this.combo >= 20) this.unlockAchievement('combo_master');
+  }
+
+  private evaluateStageAchievements(clearedIdx: number) {
+    if (clearedIdx > this.achievementSave.clearedStageIndex) {
+      this.achievementSave.clearedStageIndex = clearedIdx;
+      saveAchievementSave(this.achievementSave);
+    }
+    if (clearedIdx >= 1) this.unlockAchievement('clear_prairie');
+    if (clearedIdx >= 3) this.unlockAchievement('clear_badlands');
+    if (clearedIdx >= 5) this.unlockAchievement('clear_graveyard');
+    if (clearedIdx >= 6) this.unlockAchievement('boss_slayer');
+  }
+
+  private evaluateUpgradeAchievements() {
+    let changed = false;
+    if (this.upgrades.boots > this.achievementSave.maxBootsSeen) {
+      this.achievementSave.maxBootsSeen = this.upgrades.boots;
+      changed = true;
+    }
+    if (this.upgrades.gun > this.achievementSave.maxGunSeen) {
+      this.achievementSave.maxGunSeen = this.upgrades.gun;
+      changed = true;
+    }
+    if (this.upgrades.ammo > this.achievementSave.maxAmmoSeen) {
+      this.achievementSave.maxAmmoSeen = this.upgrades.ammo;
+      changed = true;
+    }
+    if (changed) {
+      saveAchievementSave(this.achievementSave);
+    }
+
+    if (this.upgrades.boots >= 3) this.unlockAchievement('max_boots');
+    if (this.upgrades.gun >= 3) this.unlockAchievement('max_gun');
+    if (this.upgrades.ammo >= 3) this.unlockAchievement('max_ammo');
+    if (
+      this.upgrades.boots >= 3 &&
+      this.upgrades.gun >= 3 &&
+      this.upgrades.ammo >= 3
+    ) {
+      this.unlockAchievement('all_maxed');
+    }
   }
 
   // --- COLLISION HELPERS ---
@@ -2713,6 +2842,8 @@ export class PrairieKingEngine {
       bossMaxHp: boss ? boss.maxHp : 125,
       isNewHighScore: this.isNewHighScore,
       isEndless: Boolean(this.stageConfig.isEndless),
+      unlockedAchievementsCount: Object.keys(this.achievementSave.unlocked).length,
+      totalAchievements: ACHIEVEMENTS.length,
     });
   }
 }
