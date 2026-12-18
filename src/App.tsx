@@ -5,6 +5,8 @@ import { FieldGuideModal } from './components/FieldGuideModal';
 import { ArenaOverlays, GameSideRail, GameTopBar } from './components/GameHud';
 import { GameModals } from './components/GameModals';
 import { PowerUpSvg } from './components/Icons';
+import { OutfitterModal } from './components/OutfitterModal';
+import { StageSelectModal } from './components/StageSelectModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import {
@@ -14,14 +16,21 @@ import {
   loadAchievementSave,
 } from './game/achievements';
 import {
+  HeroAppearance,
+  loadHeroAppearance,
+  saveHeroAppearance,
+} from './game/appearance';
+import {
   loadHighScoreData,
   POWERUP_LABELS,
   PrairieKingEngine,
 } from './game/engine';
+import { CAMPAIGN_STAGES } from './game/stages';
 import { DifficultyId, HudSnapshot } from './game/types';
 
 const INITIAL_SAVE = loadHighScoreData();
 const INITIAL_ACHIEVEMENTS = loadAchievementSave();
+const INITIAL_APPEARANCE = loadHeroAppearance();
 
 const INITIAL_HUD: HudSnapshot = {
   phase: 'TITLE_MENU',
@@ -51,6 +60,11 @@ const INITIAL_HUD: HudSnapshot = {
   bossMaxHp: 125,
   isNewHighScore: false,
   isEndless: false,
+  maxUnlockedStageIndex: Math.min(
+    CAMPAIGN_STAGES.length - 1,
+    Math.max(0, INITIAL_SAVE.bestStageIndex)
+  ),
+  startedFromStageOne: true,
   unlockedAchievementsCount: Object.keys(INITIAL_ACHIEVEMENTS.unlocked).length,
   totalAchievements: ACHIEVEMENTS.length,
 };
@@ -61,8 +75,12 @@ export default function App() {
 
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [difficulty, setDifficulty] = useState<DifficultyId>('normal');
+  const [selectedStageIndex, setSelectedStageIndex] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
   const [trophyOpen, setTrophyOpen] = useState(false);
+  const [outfitterOpen, setOutfitterOpen] = useState(false);
+  const [stageSelectOpen, setStageSelectOpen] = useState(false);
+  const [appearance, setAppearance] = useState<HeroAppearance>(INITIAL_APPEARANCE);
   const [achievementSave, setAchievementSave] =
     useState<AchievementSaveState>(INITIAL_ACHIEVEMENTS);
   const [toastQueue, setToastQueue] = useState<AchievementToastItem[]>([]);
@@ -129,11 +147,13 @@ export default function App() {
   // Enter/Space shortcut on Title Screen & End Screens (disabled while overlays are open)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (guideOpen || trophyOpen) {
+      if (guideOpen || trophyOpen || outfitterOpen || stageSelectOpen) {
         if (e.code === 'Escape') {
           e.preventDefault();
           setGuideOpen(false);
           setTrophyOpen(false);
+          setOutfitterOpen(false);
+          setStageSelectOpen(false);
         }
         return;
       }
@@ -142,29 +162,77 @@ export default function App() {
         (e.code === 'Enter' || e.code === 'Space')
       ) {
         e.preventDefault();
-        engineRef.current?.startNewGame(difficulty);
+        engineRef.current?.startNewGame(difficulty, selectedStageIndex);
       } else if (hud.phase === 'GAME_OVER' && e.code === 'Enter') {
         e.preventDefault();
-        engineRef.current?.startNewGame(difficulty);
+        const retryIdx = Math.min(
+          hud.maxUnlockedStageIndex,
+          Math.min(CAMPAIGN_STAGES.length - 1, hud.stageIndex)
+        );
+        engineRef.current?.startNewGame(difficulty, retryIdx);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [hud.phase, difficulty, guideOpen, trophyOpen]);
+  }, [
+    hud.phase,
+    hud.stageIndex,
+    hud.maxUnlockedStageIndex,
+    difficulty,
+    selectedStageIndex,
+    guideOpen,
+    trophyOpen,
+    outfitterOpen,
+    stageSelectOpen,
+  ]);
 
   const handleOpenTrophies = () => {
     if (engineRef.current) {
       setAchievementSave(engineRef.current.getAchievementState());
     }
     setGuideOpen(false);
+    setOutfitterOpen(false);
+    setStageSelectOpen(false);
     setTrophyOpen(true);
   };
 
-  const handleStart = () => {
+  const handleOpenOutfitter = () => {
     setGuideOpen(false);
     setTrophyOpen(false);
-    engineRef.current?.startNewGame(difficulty);
+    setStageSelectOpen(false);
+    setOutfitterOpen(true);
   };
+
+  const handleOpenStageSelect = () => {
+    setGuideOpen(false);
+    setTrophyOpen(false);
+    setOutfitterOpen(false);
+    setStageSelectOpen(true);
+  };
+
+  const handleAppearanceChange = (next: HeroAppearance) => {
+    setAppearance(next);
+    saveHeroAppearance(next);
+    engineRef.current?.setAppearance(next);
+  };
+
+  const handleStartFromTitle = () => {
+    setGuideOpen(false);
+    setTrophyOpen(false);
+    setOutfitterOpen(false);
+    setStageSelectOpen(false);
+    engineRef.current?.startNewGame(difficulty, selectedStageIndex);
+  };
+
+  const handleRestartAtStage = (stageIdx: number) => {
+    setGuideOpen(false);
+    setTrophyOpen(false);
+    setOutfitterOpen(false);
+    setStageSelectOpen(false);
+    setSelectedStageIndex(stageIdx);
+    engineRef.current?.startNewGame(difficulty, stageIdx);
+  };
+
   const handleContinueEndless = () => engineRef.current?.continueEndless();
   const handleReturnTitle = () => engineRef.current?.returnToTitle();
   const handlePause = () => engineRef.current?.setPaused(true);
@@ -204,13 +272,17 @@ export default function App() {
             highScore={hud.highScore}
             bestStageCode={hud.bestStageCode}
             difficulty={difficulty}
+            selectedStageIndex={selectedStageIndex}
+            maxUnlockedStageIndex={hud.maxUnlockedStageIndex}
             unlockedAchievements={hud.unlockedAchievementsCount}
             totalAchievements={hud.totalAchievements}
             muted={muted}
             onSelectDifficulty={setDifficulty}
-            onStart={handleStart}
+            onStart={handleStartFromTitle}
             onOpenGuide={() => setGuideOpen(true)}
             onOpenTrophies={handleOpenTrophies}
+            onOpenOutfitter={handleOpenOutfitter}
+            onOpenStageSelect={handleOpenStageSelect}
             onToggleMute={handleToggleMute}
           />
         </div>
@@ -302,10 +374,11 @@ export default function App() {
       <GameModals
         hud={hud}
         onResume={handleResume}
-        onRestart={handleStart}
+        onRestartAtStage={handleRestartAtStage}
         onContinueEndless={handleContinueEndless}
         onOpenGuide={() => setGuideOpen(true)}
         onOpenTrophies={handleOpenTrophies}
+        onOpenOutfitter={handleOpenOutfitter}
         onReturnTitle={handleReturnTitle}
       />
 
@@ -317,6 +390,26 @@ export default function App() {
         open={trophyOpen}
         save={achievementSave}
         onClose={() => setTrophyOpen(false)}
+      />
+
+      {/* Character Outfitter Modal */}
+      <OutfitterModal
+        open={outfitterOpen}
+        appearance={appearance}
+        onChange={handleAppearanceChange}
+        onClose={() => setOutfitterOpen(false)}
+      />
+
+      {/* Stage Select Modal */}
+      <StageSelectModal
+        open={stageSelectOpen}
+        selectedStageIndex={selectedStageIndex}
+        maxUnlockedStageIndex={hud.maxUnlockedStageIndex}
+        onSelectStage={(idx) => {
+          setSelectedStageIndex(idx);
+          setStageSelectOpen(false);
+        }}
+        onClose={() => setStageSelectOpen(false)}
       />
 
       {/* Live Non-Blocking Trophy Unlock Toast */}

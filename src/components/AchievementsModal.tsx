@@ -119,6 +119,7 @@ export function AchievementsModal({
             {visibleList.map((ach) => {
               const unlockedAt = save.unlocked[ach.id];
               const isUnlocked = Boolean(unlockedAt);
+              const isHiddenLocked = Boolean(ach.secret) && !isUnlocked;
               const meta = TIER_META[ach.tier];
               const progress = getAchievementProgress(ach, save);
               const pct = Math.min(100, Math.round((progress / ach.target) * 100));
@@ -129,7 +130,11 @@ export function AchievementsModal({
                   className="flex items-start gap-3 p-3.5 rounded-xl border transition-colors"
                   style={{
                     backgroundColor: isUnlocked ? meta.bg : '#1b120d',
-                    borderColor: isUnlocked ? meta.border : '#3f2b1e',
+                    borderColor: isUnlocked
+                      ? meta.border
+                      : isHiddenLocked
+                      ? '#6e4530'
+                      : '#3f2b1e',
                   }}
                 >
                   <div className="w-13 h-13 rounded-lg bg-[#140d09] border border-[#4a3323] flex items-center justify-center shrink-0">
@@ -147,20 +152,30 @@ export function AchievementsModal({
                           isUnlocked ? 'text-[#fff2d4]' : 'text-[#b59c80]'
                         }`}
                       >
-                        {ach.title}
+                        {isHiddenLocked ? '？？？' : ach.title}
                       </span>
                       <span
                         className="text-[11px] font-bold shrink-0"
                         style={{
-                          color: isUnlocked ? meta.accent : '#7a624c',
+                          color: isUnlocked
+                            ? meta.accent
+                            : isHiddenLocked
+                            ? '#e08b5c'
+                            : '#7a624c',
                         }}
                       >
-                        {isUnlocked ? '已解锁' : meta.label}
+                        {isUnlocked
+                          ? '已解锁'
+                          : isHiddenLocked
+                          ? '隐藏奖杯'
+                          : meta.label}
                       </span>
                     </div>
 
                     <p className="mt-0.5 text-xs text-[#bfa586] leading-relaxed">
-                      {ach.description}
+                      {isHiddenLocked
+                        ? ach.hiddenHint ?? '隐藏成就 · 完成特殊挑战后揭晓'
+                        : ach.description}
                     </p>
 
                     {/* Progress bar */}
@@ -181,7 +196,7 @@ export function AchievementsModal({
 
                     {/* Reward line */}
                     <div className="mt-1.5 text-[11px] font-mono-num font-bold text-[#ffd94a]/90">
-                      奖励：{ach.reward.label}
+                      奖励：{isHiddenLocked ? '？？？' : ach.reward.label}
                     </div>
                   </div>
                 </div>

@@ -6,8 +6,19 @@ import {
   loadAchievementSave,
   saveAchievementSave,
 } from './achievements';
+import {
+  HeroAppearance,
+  loadHeroAppearance,
+  saveHeroAppearance,
+  TRAIL_COLORS,
+} from './appearance';
 import { retroAudio } from './audio';
-import { getSpriteAtlas, SpriteAtlas } from './sprites';
+import {
+  buildHeroSprites,
+  getSpriteAtlas,
+  PlayerSpriteSet,
+  SpriteAtlas,
+} from './sprites';
 import {
   ARENA_SIZE,
   CAMPAIGN_STAGES,
@@ -105,6 +116,8 @@ export class PrairieKingEngine {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private atlas: SpriteAtlas;
+  private appearance: HeroAppearance;
+  private playerSprites: PlayerSpriteSet;
   private onHudChange: (snapshot: HudSnapshot) => void;
   private onAchievementUnlock?: (
     def: AchievementDef,
@@ -125,6 +138,7 @@ export class PrairieKingEngine {
   private phase: GamePhase = 'TITLE_MENU';
   private difficulty: DifficultyId = 'normal';
   private stageIndex = 0;
+  private startedFromStageOne = true;
   private stageConfig: StageConfig = CAMPAIGN_STAGES[0];
   private stageElapsed = 0;
   private stageTimerDone = false;
@@ -201,6 +215,8 @@ export class PrairieKingEngine {
     this.ctx.imageSmoothingEnabled = false;
 
     this.atlas = getSpriteAtlas();
+    this.appearance = loadHeroAppearance();
+    this.playerSprites = buildHeroSprites(this.appearance, 2);
     this.onHudChange = onHudChange;
     this.onAchievementUnlock = onAchievementUnlock;
     this.saveData = loadHighScoreData();
@@ -323,14 +339,46 @@ export class PrairieKingEngine {
     };
   }
 
-  public startNewGame(difficulty?: DifficultyId) {
+  public setAppearance(appearance: HeroAppearance) {
+    this.appearance = { ...appearance };
+    this.playerSprites = buildHeroSprites(this.appearance, 2);
+    saveHeroAppearance(this.appearance);
+  }
+
+  public startNewGame(difficulty?: DifficultyId, startStageIndex = 0) {
     retroAudio.unlock();
     if (difficulty) {
       this.difficulty = difficulty;
     }
+
+    const maxUnlocked = Math.min(
+      CAMPAIGN_STAGES.length - 1,
+      Math.max(0, this.saveData.bestStageIndex)
+    );
+    const safeStart = Math.max(0, Math.min(maxUnlocked, startStageIndex));
+    this.startedFromStageOne = safeStart === 0;
+
+    // Fair checkpoint gear & coins when jumping straight to an unlocked later stage
+    const checkpointLoadouts: Record<
+      number,
+      { boots: number; gun: number; ammo: number; coins: number; held?: PowerUpType }
+    > = {
+      0: { boots: 0, gun: 0, ammo: 0, coins: 0 },
+      1: { boots: 0, gun: 0, ammo: 0, coins: 5 },
+      2: { boots: 1, gun: 1, ammo: 0, coins: 6 },
+      3: { boots: 1, gun: 1, ammo: 1, coins: 8 },
+      4: { boots: 2, gun: 2, ammo: 1, coins: 10 },
+      5: { boots: 2, gun: 2, ammo: 2, coins: 12 },
+      6: { boots: 2, gun: 2, ammo: 2, coins: 15, held: 'sheriff_badge' },
+    };
+    const loadout = checkpointLoadouts[safeStart] ?? checkpointLoadouts[0];
+
     const trophyBonusCoins = getStartingBonusCoins(this.achievementSave);
     this.score = 0;
-    this.coins = (this.difficulty === 'casual' ? 4 : 0) + trophyBonusCoins;
+    this.coins =
+      (this.difficulty === 'casual' ? 4 : 0) +
+      trophyBonusCoins +
+      loadout.coins;
     this.lives =
       this.difficulty === 'casual' ? 5 : this.difficulty === 'hardcore' ? 2 : 3;
     this.maxLives =
@@ -339,15 +387,28 @@ export class PrairieKingEngine {
     this.combo = 0;
     this.comboTimer = 0;
     this.isNewHighScore = false;
-    this.upgrades = { boots: 0, gun: 0, ammo: 0 };
-    this.heldItem = null;
+    this.upgrades = {
+      boots: loadout.boots,
+      gun: loadout.gun,
+      ammo: loadout.ammo,
+    };
+    this.heldItem = loadout.held ?? null;
     this.activeBuffs = {};
     this.keys.clear();
     this.mouseDown = false;
     this.player = this.createInitialPlayer();
     this.phase = 'PLAYING';
-    this.loadStage(0, true);
-    if (trophyBonusCoins > 0) {
+    this.loadStage(safeStart, true);
+
+    if (safeStart > 0) {
+      this.spawnFloatingText(
+        this.player.x,
+        this.player.y - 26,
+        `关卡补给已装配!`,
+        '#9be8ff',
+        1.1
+      );
+    } else if (trophyBonusCoins > 0) {
       this.spawnFloatingText(
         this.player.x,
         this.player.y - 26,
@@ -356,7 +417,7 @@ export class PrairieKingEngine {
         1.1
       );
     }
-    retroAudio.startBgm(false);
+    retroAudio.startBgm(Boolean(this.stageConfig.isBossStage));
     this.pushHudSnapshot();
   }
 
@@ -783,7 +844,13 @@ export class PrairieKingEngine {
       p.recoilScaleX = 1.28;
       p.recoilScaleY = 0.76;
       retroAudio.playDash();
-      this.burstParticles(p.x, p.y + 8, '#e8cfa0', 8, 70);
+      this.burstParticles(
+        p.x,
+        p.y + 8,
+        TRAIL_COLORS[this.appearance.trailColor].dust,
+        9,
+        75
+      );
     }
 
     // Base move speed (Boots + Coffee + Sheriff Badge)
@@ -798,7 +865,7 @@ export class PrairieKingEngine {
       p.vy = p.dashDirY * dashSpeed;
 
       // Spawn ghost trail
-      if (Math.random() < 0.75) {
+      if (Math.random() < 0.78) {
         this.spawnParticle({
           x: p.x,
           y: p.y,
@@ -807,9 +874,9 @@ export class PrairieKingEngine {
           vy: 0,
           vz: 0,
           size: 16,
-          color: this.activeBuffs.coffee ? '#ffe066' : '#f2c69c',
-          life: 0.18,
-          maxLife: 0.18,
+          color: TRAIL_COLORS[this.appearance.trailColor].ghost,
+          life: 0.2,
+          maxLife: 0.2,
           gravity: 0,
           kind: 'ghost',
         });
@@ -830,7 +897,9 @@ export class PrairieKingEngine {
             vy: -my * 18 + (Math.random() - 0.5) * 14,
             vz: 18,
             size: this.activeBuffs.coffee ? 4 : 3,
-            color: this.activeBuffs.coffee ? '#ffe38a' : '#ccb187',
+            color: this.activeBuffs.coffee
+              ? '#ffe38a'
+              : TRAIL_COLORS[this.appearance.trailColor].dust,
             life: 0.28,
             maxLife: 0.28,
             gravity: 40,
@@ -1946,6 +2015,14 @@ export class PrairieKingEngine {
     retroAudio.stopBgm();
     retroAudio.playStageClear();
 
+    // Immediately unlock the next campaign stage on clear so player can select it anytime!
+    const nextIdx = this.stageIndex + 1;
+    if (nextIdx < CAMPAIGN_STAGES.length && nextIdx > this.saveData.bestStageIndex) {
+      this.saveData.bestStageIndex = nextIdx;
+      this.saveData.bestStageCode = CAMPAIGN_STAGES[nextIdx].code;
+      saveHighScoreData(this.saveData);
+    }
+
     this.phase = 'MERCHANT';
     this.merchantEntryTimer = 0;
     this.evaluateStageAchievements(this.stageIndex);
@@ -2047,6 +2124,9 @@ export class PrairieKingEngine {
 
   private triggerVictory() {
     this.evaluateStageAchievements(6);
+    if (this.startedFromStageOne) {
+      this.unlockAchievement('iron_journey');
+    }
     this.phase = 'VICTORY';
     retroAudio.stopBgm();
     retroAudio.playVictory();
@@ -2607,11 +2687,14 @@ export class PrairieKingEngine {
     }
 
     // Choose sprite frame
-    let pair = this.atlas.player.idle;
+    let pair = this.playerSprites.idle;
     if (p.dashTimer > 0) {
-      pair = this.atlas.player.dash;
+      pair = this.playerSprites.dash;
     } else if (Math.hypot(p.vx, p.vy) > 10) {
-      pair = Math.floor(p.walkTime) % 2 === 0 ? this.atlas.player.walk1 : this.atlas.player.walk2;
+      pair =
+        Math.floor(p.walkTime) % 2 === 0
+          ? this.playerSprites.walk1
+          : this.playerSprites.walk2;
     }
 
     const sprite = p.dashTimer > 0 ? pair.normal : pair.normal;
@@ -2743,7 +2826,7 @@ export class PrairieKingEngine {
         ctx.stroke();
       } else if (pt.kind === 'ghost') {
         ctx.drawImage(
-          this.atlas.player.dash.flash,
+          this.playerSprites.dash.flash,
           Math.round(pt.x - 16),
           Math.round(pt.y - 16)
         );
@@ -2842,6 +2925,11 @@ export class PrairieKingEngine {
       bossMaxHp: boss ? boss.maxHp : 125,
       isNewHighScore: this.isNewHighScore,
       isEndless: Boolean(this.stageConfig.isEndless),
+      maxUnlockedStageIndex: Math.min(
+        CAMPAIGN_STAGES.length - 1,
+        Math.max(0, this.saveData.bestStageIndex)
+      ),
+      startedFromStageOne: this.startedFromStageOne,
       unlockedAchievementsCount: Object.keys(this.achievementSave.unlocked).length,
       totalAchievements: ACHIEVEMENTS.length,
     });

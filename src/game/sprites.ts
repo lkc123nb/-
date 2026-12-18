@@ -1,3 +1,13 @@
+import {
+  BANDANA_COLORS,
+  DEFAULT_APPEARANCE,
+  HAT_COLORS,
+  HatStyleId,
+  HeroAppearance,
+  OUTFIT_COLORS,
+  SKIN_TONES,
+  TRAIL_COLORS,
+} from './appearance';
 import { BiomeId, EnemyType, PowerUpType, TileType, UpgradeType } from './types';
 
 export interface SpritePair {
@@ -5,13 +15,15 @@ export interface SpritePair {
   flash: HTMLCanvasElement;
 }
 
+export interface PlayerSpriteSet {
+  idle: SpritePair;
+  walk1: SpritePair;
+  walk2: SpritePair;
+  dash: SpritePair;
+}
+
 export interface SpriteAtlas {
-  player: {
-    idle: SpritePair;
-    walk1: SpritePair;
-    walk2: SpritePair;
-    dash: SpritePair;
-  };
+  player: PlayerSpriteSet;
   enemies: Record<EnemyType, [SpritePair, SpritePair]>;
   pickups: Record<PowerUpType, HTMLCanvasElement>;
   upgrades: Record<UpgradeType, HTMLCanvasElement>;
@@ -58,29 +70,47 @@ function makePair(
   };
 }
 
-// --- COWBOY HERO (16x16) ---
-const HERO_PAL: Record<string, string> = {
-  o: '#1c120c', // dark outline
-  H: '#6b3a1f', // hat crown
-  h: '#96542b', // hat highlight
-  b: '#c98a3c', // hat band
-  s: '#f2c69c', // skin
-  e: '#1a1412', // eyes
-  r: '#cc2f2f', // red bandana
-  R: '#8c1b1b', // bandana shadow
-  v: '#59331e', // vest
-  c: '#e8d8be', // shirt sleeve
-  p: '#304970', // denim pants
-  P: '#21334f', // pants shadow
-  k: '#3d2214', // boots
-  g: '#d9b54a', // belt buckle / gold
+// --- COWBOY HERO (16x16 with modular 4-row headgear + 12-row body) ---
+const HAT_TOP_ROWS: Record<HatStyleId, [string, string, string, string]> = {
+  stetson: [
+    '....oooooooo....',
+    '...oHHhhhhHHo...',
+    '..oHHbbbbbbHHo..',
+    '.oHHHHHHHHHHHHo.',
+  ],
+  sheriff: [
+    '....oooooooo....',
+    '...oHHhggHHHo...',
+    '..oHHbbggbbHHo..',
+    '.oHHHHHHHHHHHHo.',
+  ],
+  bandit: [
+    '...oooooooooo...',
+    '..oHHHhhhhHHHo..',
+    '..oHHbbbbbbHHo..',
+    'oHHHHHHHHHHHHHHo',
+  ],
+  straw: [
+    '.....oooooo.....',
+    '...ooHHhhHHoo...',
+    '..oHbbbbbbbbHo..',
+    'oHHhhhhhhhhhhHHo',
+  ],
+  witch: [
+    '......oooo......',
+    '.....oHhhHo.....',
+    '...ooHbggbHoo...',
+    '.oHHHHHHHHHHHHo.',
+  ],
+  crown: [
+    '................',
+    '...oo..oo..oo...',
+    '...ogooGGoogo...',
+    '...oggggggggo...',
+  ],
 };
 
-const HERO_IDLE = [
-  '....oooooooo....',
-  '...oHHhhhhHHo...',
-  '..oHHbbbbbbHHo..',
-  '.oHHHHHHHHHHHHo.',
+const HERO_BODY_IDLE = [
   '..ooossssssooo..',
   '...osseesseoo...',
   '...osssssssso...',
@@ -95,11 +125,7 @@ const HERO_IDLE = [
   '....oo....oo....',
 ];
 
-const HERO_WALK1 = [
-  '....oooooooo....',
-  '...oHHhhhhHHo...',
-  '..oHHbbbbbbHHo..',
-  '.oHHHHHHHHHHHHo.',
+const HERO_BODY_WALK1 = [
   '..ooossssssooo..',
   '...osseesseoo...',
   '...osssssssso...',
@@ -114,11 +140,7 @@ const HERO_WALK1 = [
   '...........oo...',
 ];
 
-const HERO_WALK2 = [
-  '....oooooooo....',
-  '...oHHhhhhHHo...',
-  '..oHHbbbbbbHHo..',
-  '.oHHHHHHHHHHHHo.',
+const HERO_BODY_WALK2 = [
   '..ooossssssooo..',
   '...osseesseoo...',
   '...osssssssso...',
@@ -133,11 +155,7 @@ const HERO_WALK2 = [
   '...oo...........',
 ];
 
-const HERO_DASH = [
-  '.....oooooooo...',
-  '....oHHhhhhHHo..',
-  '...oHHbbbbbbHHo.',
-  '..oHHHHHHHHHHHHo',
+const HERO_BODY_DASH = [
   '...ooossssssooo.',
   '....osseesseoo..',
   '..oorrrrrrrroo..',
@@ -151,6 +169,57 @@ const HERO_DASH = [
   '................',
   '................',
 ];
+
+function shiftRowRight(row: string): string {
+  return '.' + row.slice(0, row.length - 1);
+}
+
+export function buildHeroSprites(
+  appearance: HeroAppearance = DEFAULT_APPEARANCE,
+  scale = 2
+): PlayerSpriteSet {
+  const hatCol = HAT_COLORS[appearance.hatColor];
+  const bandCol = BANDANA_COLORS[appearance.bandanaColor];
+  const outCol = OUTFIT_COLORS[appearance.outfitColor];
+  const skinCol = SKIN_TONES[appearance.skinTone];
+
+  const palette: Record<string, string> = {
+    o: '#1c120c',
+    H: hatCol.main,
+    h: hatCol.light,
+    b: hatCol.band,
+    G: '#ff3b5c', // ruby gem for crown
+    s: skinCol.color,
+    e: '#1a1412',
+    r: bandCol.main,
+    R: bandCol.dark,
+    v: outCol.vest,
+    c: outCol.sleeve,
+    p: outCol.pants,
+    P: outCol.pantsDark,
+    k: outCol.boots,
+    g: outCol.buckle,
+  };
+
+  const hatRows = HAT_TOP_ROWS[appearance.hatStyle];
+  const dashHatRows = hatRows.map(shiftRowRight);
+  const trailHex = TRAIL_COLORS[appearance.trailColor].ghost;
+
+  return {
+    idle: makePair([...hatRows, ...HERO_BODY_IDLE], palette, scale),
+    walk1: makePair([...hatRows, ...HERO_BODY_WALK1], palette, scale),
+    walk2: makePair([...hatRows, ...HERO_BODY_WALK2], palette, scale),
+    dash: {
+      normal: renderMatrix([...dashHatRows, ...HERO_BODY_DASH], palette, scale),
+      flash: renderMatrix(
+        [...dashHatRows, ...HERO_BODY_DASH],
+        palette,
+        scale,
+        trailHex
+      ),
+    },
+  };
+}
 
 // --- ENEMIES ---
 const ORC_PAL: Record<string, string> = {
@@ -1078,12 +1147,7 @@ export function getSpriteAtlas(): SpriteAtlas {
   }
 
   cachedAtlas = {
-    player: {
-      idle: makePair(HERO_IDLE, HERO_PAL, 2),
-      walk1: makePair(HERO_WALK1, HERO_PAL, 2),
-      walk2: makePair(HERO_WALK2, HERO_PAL, 2),
-      dash: makePair(HERO_DASH, HERO_PAL, 2),
-    },
+    player: buildHeroSprites(DEFAULT_APPEARANCE, 2),
     enemies: {
       orc: [makePair(ORC_1, ORC_PAL, 2), makePair(ORC_2, ORC_PAL, 2)],
       imp: [makePair(IMP_1, IMP_PAL, 2), makePair(IMP_2, IMP_PAL, 2)],

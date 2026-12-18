@@ -17,6 +17,8 @@ export interface AchievementDef {
   tier: AchievementTier;
   target: number;
   reward: AchievementReward;
+  secret?: boolean;
+  hiddenHint?: string;
 }
 
 export interface AchievementSaveState {
@@ -190,6 +192,22 @@ export const ACHIEVEMENTS: AchievementDef[] = [
       label: '+15 金币 · +2,500 分 · +1 红心',
     },
   },
+  {
+    id: 'iron_journey',
+    title: '完整征途 · 不屈传奇',
+    description: '从 1-1 烈日草原出发，不跳关一气呵成通关最终首领「黑帽杰克」',
+    category: 'stages',
+    tier: 'legendary',
+    target: 1,
+    secret: true,
+    hiddenHint: '隐藏成就 · 从第一关出发完成全程冒险即可揭晓',
+    reward: {
+      coins: 30,
+      score: 5000,
+      extraLife: true,
+      label: '+30 金币 · +5,000 分 · +1 红心',
+    },
+  },
 ];
 
 export function createDefaultAchievementSave(): AchievementSaveState {
@@ -272,6 +290,8 @@ export function getAchievementProgress(
       return save.clearedStageIndex >= 5 ? 1 : 0;
     case 'boss_slayer':
       return save.clearedStageIndex >= 6 ? 1 : 0;
+    case 'iron_journey':
+      return 0;
     case 'max_boots':
       return Math.min(3, save.maxBootsSeen);
     case 'max_gun':

@@ -239,6 +239,8 @@ export interface HudSnapshot {
   bossMaxHp: number;
   isNewHighScore: boolean;
   isEndless: boolean;
+  maxUnlockedStageIndex: number;
+  startedFromStageOne: boolean;
   unlockedAchievementsCount: number;
   totalAchievements: number;
 }
